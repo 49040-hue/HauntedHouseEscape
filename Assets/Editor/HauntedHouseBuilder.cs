@@ -10,7 +10,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// One-click builder. Menu: Haunted House > 1 - Build Entire Game
-/// Creates folders, sounds, animations, prefabs, materials and the 3 scenes.
+/// Creates folders, sounds, animations, prefabs, materials and all game scenes.
 /// </summary>
 public static class HauntedHouseBuilder
 {
@@ -36,13 +36,23 @@ public static class HauntedHouseBuilder
         CreatePrefabs();
 
         BuildMainMenu();
-        BuildGameplay();
+        BuildLevel("Level1", CreateLevelConfig(1));
+        AssetDatabase.DeleteAsset("Assets/Scenes/Gameplay.unity");
+        if (!AssetDatabase.CopyAsset("Assets/Scenes/Level1.unity", "Assets/Scenes/Gameplay.unity"))
+            throw new System.InvalidOperationException("Could not create the Gameplay compatibility scene.");
+        BuildLevel("Level2", CreateLevelConfig(2));
+        BuildLevel("Level3", CreateLevelConfig(3));
+        BuildLevelComplete();
         BuildGameOver();
 
         EditorBuildSettings.scenes = new[]
         {
             new EditorBuildSettingsScene("Assets/Scenes/MainMenu.unity", true),
             new EditorBuildSettingsScene("Assets/Scenes/Gameplay.unity", true),
+            new EditorBuildSettingsScene("Assets/Scenes/Level1.unity", true),
+            new EditorBuildSettingsScene("Assets/Scenes/Level2.unity", true),
+            new EditorBuildSettingsScene("Assets/Scenes/Level3.unity", true),
+            new EditorBuildSettingsScene("Assets/Scenes/LevelComplete.unity", true),
             new EditorBuildSettingsScene("Assets/Scenes/GameOver.unity", true),
         };
         AssetDatabase.SaveAssets();
@@ -57,7 +67,16 @@ public static class HauntedHouseBuilder
         Directory.CreateDirectory("Builds/HauntedHouse");
         var opts = new BuildPlayerOptions
         {
-            scenes = new[] { "Assets/Scenes/MainMenu.unity", "Assets/Scenes/Gameplay.unity", "Assets/Scenes/GameOver.unity" },
+            scenes = new[]
+            {
+                "Assets/Scenes/MainMenu.unity",
+                "Assets/Scenes/Gameplay.unity",
+                "Assets/Scenes/Level1.unity",
+                "Assets/Scenes/Level2.unity",
+                "Assets/Scenes/Level3.unity",
+                "Assets/Scenes/LevelComplete.unity",
+                "Assets/Scenes/GameOver.unity"
+            },
             locationPathName = "Builds/HauntedHouse/HauntedHouse.exe",
             target = BuildTarget.StandaloneWindows64,
             options = BuildOptions.None
@@ -349,66 +368,167 @@ public static class HauntedHouseBuilder
         return g;
     }
 
-    // ------------------------------------------------------------ GAMEPLAY SCENE
-    static void BuildGameplay()
+    // ------------------------------------------------------------ LEVEL SCENES
+    static LevelConfig CreateLevelConfig(int level)
+    {
+        switch (level)
+        {
+            case 2:
+                return new LevelConfig
+                {
+                    levelNumber = 2,
+                    levelName = "The Cellar",
+                    totalKeys = 4,
+                    timeLimit = 360f,
+                    patrolSpeed = 2.2f,
+                    chaseSpeed = 4.5f,
+                    monsterDamage = 22f,
+                    numberOfBatteries = 2,
+                    fogDensity = 0.085f
+                };
+            case 3:
+                return new LevelConfig
+                {
+                    levelNumber = 3,
+                    levelName = "The Abandoned Hospital",
+                    totalKeys = 5,
+                    timeLimit = 420f,
+                    patrolSpeed = 2f,
+                    chaseSpeed = 4.2f,
+                    monsterDamage = 18f,
+                    numberOfBatteries = 3,
+                    fogDensity = 0.04f
+                };
+            default:
+                return new LevelConfig
+                {
+                    levelNumber = 1,
+                    levelName = "The House",
+                    totalKeys = 3,
+                    timeLimit = 300f,
+                    patrolSpeed = 1.8f,
+                    chaseSpeed = 3.8f,
+                    monsterDamage = 20f,
+                    numberOfBatteries = 2,
+                    fogDensity = 0.05f
+                };
+        }
+    }
+
+    static void BuildLevel(string sceneName, LevelConfig config)
     {
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        bool house = config.levelNumber == 1;
+        bool cellar = config.levelNumber == 2;
+        float halfX = house ? 12f : cellar ? 18f : 22f;
+        float halfZ = house ? 12f : cellar ? 15f : 18f;
+        Color wallColor = house ? new Color(0.22f, 0.18f, 0.15f)
+            : cellar ? new Color(0.16f, 0.13f, 0.12f) : new Color(0.28f, 0.32f, 0.3f);
+        Color floorColor = house ? new Color(0.14f, 0.09f, 0.06f)
+            : cellar ? new Color(0.09f, 0.075f, 0.07f) : new Color(0.17f, 0.2f, 0.19f);
+        Color ceilingColor = cellar ? new Color(0.035f, 0.03f, 0.03f) : new Color(0.08f, 0.07f, 0.07f);
+        Color furnitureColor = cellar ? new Color(0.2f, 0.16f, 0.13f)
+            : config.levelNumber == 3 ? new Color(0.55f, 0.62f, 0.58f) : new Color(0.3f, 0.18f, 0.08f);
 
-        // dark atmosphere
         RenderSettings.skybox = null;
         RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-        RenderSettings.ambientLight = new Color(0.025f, 0.025f, 0.035f);
+        RenderSettings.ambientLight = cellar ? new Color(0.012f, 0.012f, 0.018f) : new Color(0.025f, 0.025f, 0.035f);
         RenderSettings.fog = true;
         RenderSettings.fogMode = FogMode.ExponentialSquared;
-        RenderSettings.fogColor = Color.black;
-        RenderSettings.fogDensity = 0.05f;
+        RenderSettings.fogColor = cellar ? new Color(0.015f, 0.012f, 0.012f) : Color.black;
+        RenderSettings.fogDensity = config.fogDensity;
 
-        var wallMat = Mat("WallMat", new Color(0.22f, 0.18f, 0.15f));
-        var floorMat = Mat("FloorMat", new Color(0.14f, 0.09f, 0.06f));
-        var ceilMat = Mat("CeilingMat", new Color(0.08f, 0.07f, 0.07f));
-        var tableMat = Mat("TableMat", new Color(0.3f, 0.18f, 0.08f));
-        var outMat = Mat("OutsideMat", new Color(0.2f, 0.22f, 0.25f));
+        var wallMat = Mat(house ? "WallMat" : cellar ? "CellarWallMat" : "HospitalWallMat", wallColor);
+        var floorMat = Mat(house ? "FloorMat" : cellar ? "CellarFloorMat" : "HospitalFloorMat", floorColor);
+        var ceilMat = Mat(house ? "CeilingMat" : cellar ? "CellarCeilingMat" : "HospitalCeilingMat", ceilingColor);
+        var furnitureMat = Mat(house ? "TableMat" : cellar ? "CellarCrateMat" : "HospitalFurnitureMat", furnitureColor);
+        var outsideMat = Mat("OutsideMat", new Color(0.2f, 0.22f, 0.25f));
 
         var env = new GameObject("Environment").transform;
-        Prim(PrimitiveType.Cube, "Floor", env, new Vector3(0, -0.1f, 0), new Vector3(24.4f, 0.2f, 24.4f), floorMat);
-        Prim(PrimitiveType.Cube, "OutsideFloor", env, new Vector3(15f, -0.1f, 0), new Vector3(6f, 0.2f, 8.4f), outMat);
-        Prim(PrimitiveType.Cube, "Ceiling", env, new Vector3(0, H + 0.1f, 0), new Vector3(24.4f, 0.2f, 24.4f), ceilMat);
+        Prim(PrimitiveType.Cube, "Floor", env, new Vector3(0, -0.1f, 0),
+            new Vector3(halfX * 2f + 0.4f, 0.2f, halfZ * 2f + 0.4f), floorMat);
+        Prim(PrimitiveType.Cube, "OutsideFloor", env, new Vector3(halfX + 3f, -0.1f, 0),
+            new Vector3(6f, 0.2f, 8.4f), outsideMat);
+        Prim(PrimitiveType.Cube, "Ceiling", env, new Vector3(0, H + 0.1f, 0),
+            new Vector3(halfX * 2f + 0.4f, 0.2f, halfZ * 2f + 0.4f), ceilMat);
 
         var none = new float[0];
-        WallAlongX(env, "Wall_South", -12f, -12.2f, 12.2f, none, 0, wallMat);
-        WallAlongX(env, "Wall_North", 12f, -12.2f, 12.2f, none, 0, wallMat);
-        WallAlongZ(env, "Wall_West", -12f, -12f, 12f, none, 0, wallMat);
-        WallAlongZ(env, "Wall_East", 12f, -12f, 12f, new[] { 0f }, 3.2f, wallMat);          // exit gap
-        WallAlongX(env, "Hall_North", 2f, -12f, 12f, new[] { -6f, 6f }, 2.4f, wallMat);     // doorways
-        WallAlongX(env, "Hall_South", -2f, -12f, 12f, new[] { -6f, 6f }, 2.4f, wallMat);
-        WallAlongZ(env, "Divider_North", 0f, 2f, 12f, none, 0, wallMat);
-        WallAlongZ(env, "Divider_South", 0f, -12f, -2f, none, 0, wallMat);
-        WallAlongZ(env, "Fence_East", 18f, -4f, 4f, none, 0, wallMat);
-        WallAlongX(env, "Fence_North", 4f, 12f, 18f, none, 0, wallMat);
-        WallAlongX(env, "Fence_South", -4f, 12f, 18f, none, 0, wallMat);
+        WallAlongX(env, "Wall_South", -halfZ, -halfX - 0.2f, halfX + 0.2f, none, 0, wallMat);
+        WallAlongX(env, "Wall_North", halfZ, -halfX - 0.2f, halfX + 0.2f, none, 0, wallMat);
+        WallAlongZ(env, "Wall_West", -halfX, -halfZ, halfZ, none, 0, wallMat);
+        WallAlongZ(env, "Wall_East", halfX, -halfZ, halfZ, new[] { 0f }, 3.2f, wallMat);
 
-        // furniture (decoration)
-        Prim(PrimitiveType.Cube, "Table_1", env, new Vector3(-4f, 0.4f, 10.5f), new Vector3(1.6f, 0.8f, 0.8f), tableMat);
-        Prim(PrimitiveType.Cube, "Table_2", env, new Vector3(4f, 0.4f, 10.5f), new Vector3(1.6f, 0.8f, 0.8f), tableMat);
-        Prim(PrimitiveType.Cube, "Table_3", env, new Vector3(-4f, 0.4f, -10.5f), new Vector3(1.6f, 0.8f, 0.8f), tableMat);
-        Prim(PrimitiveType.Cube, "Table_4", env, new Vector3(4f, 0.4f, -10.5f), new Vector3(1.6f, 0.8f, 0.8f), tableMat);
-        Prim(PrimitiveType.Cube, "Crate_1", env, new Vector3(-11f, 0.5f, 6f), new Vector3(1f, 1f, 1f), tableMat);
-        Prim(PrimitiveType.Cube, "Crate_2", env, new Vector3(11f, 0.5f, -6f), new Vector3(1f, 1f, 1f), tableMat);
+        if (house)
+        {
+            WallAlongX(env, "Hall_North", 2f, -12f, 12f, new[] { -6f, 6f }, 2.4f, wallMat);
+            WallAlongX(env, "Hall_South", -2f, -12f, 12f, new[] { -6f, 6f }, 2.4f, wallMat);
+            WallAlongZ(env, "Divider_North", 0f, 2f, 12f, none, 0, wallMat);
+            WallAlongZ(env, "Divider_South", 0f, -12f, -2f, none, 0, wallMat);
+            WallAlongZ(env, "Fence_East", 18f, -4f, 4f, none, 0, wallMat);
+            WallAlongX(env, "Fence_North", 4f, 12f, 18f, none, 0, wallMat);
+            WallAlongX(env, "Fence_South", -4f, 12f, 18f, none, 0, wallMat);
+        }
+        else if (cellar)
+        {
+            WallAlongX(env, "Cellar_CrossNorth", 5f, -halfX, halfX, new[] { -10f, 0f, 10f }, 2.8f, wallMat);
+            WallAlongX(env, "Cellar_CrossSouth", -5f, -halfX, halfX, new[] { -10f, 0f, 10f }, 2.8f, wallMat);
+            WallAlongZ(env, "Cellar_DividerWest", -6f, -halfZ, halfZ, new[] { -10f, 0f, 10f }, 2.8f, wallMat);
+            WallAlongZ(env, "Cellar_DividerEast", 6f, -halfZ, halfZ, new[] { -10f, 0f, 10f }, 2.8f, wallMat);
+        }
+        else
+        {
+            WallAlongX(env, "Ward_North", 6f, -halfX, halfX, new[] { -15f, -5f, 5f, 15f }, 2.8f, wallMat);
+            WallAlongX(env, "Ward_South", -6f, -halfX, halfX, new[] { -15f, -5f, 5f, 15f }, 2.8f, wallMat);
+            WallAlongZ(env, "Ward_West", -11f, -halfZ, halfZ, new[] { -12f, 0f, 12f }, 2.8f, wallMat);
+            WallAlongZ(env, "Ward_Center", 0f, -halfZ, halfZ, new[] { -12f, 0f, 12f }, 2.8f, wallMat);
+            WallAlongZ(env, "Ward_East", 11f, -halfZ, halfZ, new[] { -12f, 0f, 12f }, 2.8f, wallMat);
+        }
 
-        // lights
+        if (house)
+        {
+            Prim(PrimitiveType.Cube, "Table_1", env, new Vector3(-4f, 0.4f, 10.5f), new Vector3(1.6f, 0.8f, 0.8f), furnitureMat);
+            Prim(PrimitiveType.Cube, "Table_2", env, new Vector3(4f, 0.4f, 10.5f), new Vector3(1.6f, 0.8f, 0.8f), furnitureMat);
+            Prim(PrimitiveType.Cube, "Table_3", env, new Vector3(-4f, 0.4f, -10.5f), new Vector3(1.6f, 0.8f, 0.8f), furnitureMat);
+            Prim(PrimitiveType.Cube, "Table_4", env, new Vector3(4f, 0.4f, -10.5f), new Vector3(1.6f, 0.8f, 0.8f), furnitureMat);
+            Prim(PrimitiveType.Cube, "Crate_1", env, new Vector3(-11f, 0.5f, 6f), Vector3.one, furnitureMat);
+            Prim(PrimitiveType.Cube, "Crate_2", env, new Vector3(11f, 0.5f, -6f), Vector3.one, furnitureMat);
+        }
+        else if (cellar)
+        {
+            Prim(PrimitiveType.Cube, "StorageCrate_1", env, new Vector3(-14f, 0.6f, 10f), new Vector3(1.4f, 1.2f, 1.4f), furnitureMat);
+            Prim(PrimitiveType.Cube, "StorageCrate_2", env, new Vector3(14f, 0.6f, -10f), new Vector3(1.4f, 1.2f, 1.4f), furnitureMat);
+            Prim(PrimitiveType.Cube, "Pipe", env, new Vector3(0f, 2.8f, 13f), new Vector3(32f, 0.25f, 0.25f), furnitureMat);
+        }
+        else
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                float x = -16f + i * 10f;
+                Prim(PrimitiveType.Cube, "HospitalBed_" + i, env, new Vector3(x, 0.35f, 11f),
+                    new Vector3(2.4f, 0.45f, 1.1f), furnitureMat);
+                Prim(PrimitiveType.Cube, "HospitalBedBottom_" + i, env, new Vector3(x, 0.2f, -11f),
+                    new Vector3(2.4f, 0.35f, 1.1f), furnitureMat);
+            }
+        }
+
         var lights = new GameObject("Lights").transform;
-        var warm = new Color(1f, 0.55f, 0.35f);
-        PointLight(lights, "Light_NW", new Vector3(-6, 2.8f, 7), warm, 0.9f, 11f, true);
-        PointLight(lights, "Light_NE", new Vector3(6, 2.8f, 7), warm, 0.9f, 11f, true);
-        PointLight(lights, "Light_SW", new Vector3(-6, 2.8f, -7), warm, 0.9f, 11f, false);
-        PointLight(lights, "Light_SE", new Vector3(6, 2.8f, -7), warm, 0.9f, 11f, true);
-        PointLight(lights, "Light_Hall1", new Vector3(-6, 2.8f, 0), warm, 0.7f, 9f, false);
-        PointLight(lights, "Light_Hall2", new Vector3(6, 2.8f, 0), warm, 0.7f, 9f, true);
-        PointLight(lights, "Light_Exit", new Vector3(15, 3f, 0), new Color(0.7f, 0.85f, 1f), 2.5f, 12f, false);
+        Color lightColor = cellar ? new Color(0.7f, 0.55f, 0.42f)
+            : config.levelNumber == 3 ? new Color(0.65f, 0.9f, 0.82f) : new Color(1f, 0.55f, 0.35f);
+        Vector3[] lightPositions = house
+            ? new[] { new Vector3(-6, 2.8f, 7), new Vector3(6, 2.8f, 7), new Vector3(-6, 2.8f, -7), new Vector3(6, 2.8f, -7), new Vector3(-6, 2.8f, 0), new Vector3(6, 2.8f, 0) }
+            : cellar
+                ? new[] { new Vector3(-12, 2.8f, 10), new Vector3(0, 2.8f, 10), new Vector3(12, 2.8f, 10), new Vector3(-12, 2.8f, -10), new Vector3(0, 2.8f, -10), new Vector3(12, 2.8f, -10), new Vector3(0, 2.8f, 0) }
+                : new[] { new Vector3(-16, 2.8f, 12), new Vector3(-5, 2.8f, 12), new Vector3(6, 2.8f, 12), new Vector3(16, 2.8f, 12), new Vector3(-16, 2.8f, 0), new Vector3(0, 2.8f, 0), new Vector3(16, 2.8f, 0), new Vector3(-16, 2.8f, -12), new Vector3(0, 2.8f, -12), new Vector3(16, 2.8f, -12) };
+        for (int i = 0; i < lightPositions.Length; i++)
+        {
+            float intensity = cellar ? 0.45f : config.levelNumber == 3 ? 0.85f : (i < 4 ? 0.9f : 0.7f);
+            PointLight(lights, "Light_" + i, lightPositions[i], lightColor, intensity, cellar ? 8f : 11f, config.levelNumber == 3 || (!cellar && i % 2 == 0));
+        }
+        PointLight(lights, "Light_Exit", new Vector3(halfX + 3f, 3f, 0), new Color(0.7f, 0.85f, 1f), 2.5f, 12f, false);
 
-        // player
-        var player = new GameObject("Player"); player.tag = "Player";
-        player.transform.position = new Vector3(-10f, 0.05f, 0f);
+        var player = new GameObject("Player");
+        player.tag = "Player";
+        player.transform.position = new Vector3(-halfX + 2f, 0.05f, 0f);
         player.transform.rotation = Quaternion.Euler(0, 90, 0);
         var pcc = player.AddComponent<CharacterController>();
         pcc.height = 1.8f; pcc.radius = 0.35f; pcc.center = new Vector3(0, 0.9f, 0); pcc.stepOffset = 0.3f;
@@ -422,42 +542,71 @@ public static class HauntedHouseBuilder
         var fc = flGO.AddComponent<FlashlightController>(); fc.spot = spot;
         var pc = player.AddComponent<PlayerController>(); pc.cameraTransform = camGO.transform;
 
-        // keys, batteries
+        Vector3[] keyPositions = house
+            ? new[] { new Vector3(-9f, 0, 9.5f), new Vector3(9f, 0, 9.5f), new Vector3(9f, 0, -9.5f) }
+            : cellar
+                ? new[] { new Vector3(-14f, 0, 11f), new Vector3(-2f, 0, 11f), new Vector3(13f, 0, 11f), new Vector3(13f, 0, -11f) }
+                : new[] { new Vector3(-17f, 0, 13f), new Vector3(-2f, 0, 13f), new Vector3(17f, 0, 13f), new Vector3(-17f, 0, -13f), new Vector3(15f, 0, -13f) };
+        Vector3[] batteryPositions = house
+            ? new[] { new Vector3(-9f, 0, -9f), new Vector3(0f, 0, 1.2f) }
+            : cellar
+                ? new[] { new Vector3(-14f, 0, -11f), new Vector3(2f, 0, 0f) }
+                : new[] { new Vector3(-4f, 0, -12f), new Vector3(1f, 0, 0f), new Vector3(17f, 0, -2f) };
         var items = new GameObject("Items").transform;
-        PlaceChild(keyPrefab, items, "Key_1", new Vector3(-9f, 0, 9.5f));
-        PlaceChild(keyPrefab, items, "Key_2", new Vector3(9f, 0, 9.5f));
-        PlaceChild(keyPrefab, items, "Key_3", new Vector3(9f, 0, -9.5f));
-        PlaceChild(batteryPrefab, items, "Battery_1", new Vector3(-9f, 0, -9f));
-        PlaceChild(batteryPrefab, items, "Battery_2", new Vector3(0f, 0, 1.2f));
+        for (int i = 0; i < keyPositions.Length; i++)
+            PlaceChild(keyPrefab, items, "Key_" + (i + 1), keyPositions[i]);
+        for (int i = 0; i < config.numberOfBatteries; i++)
+            PlaceChild(batteryPrefab, items, "Battery_" + (i + 1), batteryPositions[i]);
 
-        // waypoints
         var wps = new GameObject("Waypoints").transform;
-        foreach (var p in new[] {
-            new Vector3(-9,0,0), new Vector3(-6,0,0), new Vector3(0,0,0), new Vector3(6,0,0), new Vector3(9,0,0),
-            new Vector3(-6,0,7), new Vector3(6,0,7), new Vector3(-6,0,-7), new Vector3(6,0,-7),
-            new Vector3(-9,0,9), new Vector3(9,0,9), new Vector3(9,0,-9), new Vector3(-9,0,-9) })
-        { var w = new GameObject("WP"); w.transform.SetParent(wps, false); w.transform.position = p; }
+        Vector3[] waypointPositions = house
+            ? new[] { new Vector3(-9,0,0), new Vector3(-6,0,0), new Vector3(0,0,0), new Vector3(6,0,0), new Vector3(9,0,0), new Vector3(-6,0,7), new Vector3(6,0,7), new Vector3(-6,0,-7), new Vector3(6,0,-7), new Vector3(-9,0,9), new Vector3(9,0,9), new Vector3(9,0,-9), new Vector3(-9,0,-9) }
+            : cellar
+                ? new[] { new Vector3(-14,0,0), new Vector3(-10,0,0), new Vector3(0,0,0), new Vector3(10,0,0), new Vector3(14,0,0), new Vector3(-12,0,11), new Vector3(0,0,11), new Vector3(12,0,11), new Vector3(-12,0,-11), new Vector3(0,0,-11), new Vector3(12,0,-11), new Vector3(-12,0,7), new Vector3(12,0,-7) }
+                : new[] { new Vector3(-18,0,0), new Vector3(-12,0,0), new Vector3(-5,0,0), new Vector3(5,0,0), new Vector3(12,0,0), new Vector3(18,0,0), new Vector3(-16,0,13), new Vector3(-2,0,13), new Vector3(16,0,13), new Vector3(-16,0,-13), new Vector3(15,0,-13), new Vector3(-16,0,7), new Vector3(16,0,-7), new Vector3(0,0,12), new Vector3(0,0,-12) };
+        foreach (Vector3 position in waypointPositions)
+        {
+            var waypoint = new GameObject("WP");
+            waypoint.transform.SetParent(wps, false);
+            waypoint.transform.position = position;
+        }
 
-        // monster
-        var monster = Place(monsterPrefab, new Vector3(6f, 0.05f, 7f));
-        var ai = monster.GetComponent<MonsterAI>(); ai.waypointRoot = wps;
+        GameObject monster = Place(monsterPrefab, house
+            ? new Vector3(6f, 0.05f, 7f)
+            : cellar ? new Vector3(12f, 0.05f, 10f) : new Vector3(15f, 0.05f, 12f));
+        ConfigureMonster(monster, wps, config.patrolSpeed, config.chaseSpeed, config.monsterDamage);
+        if (config.levelNumber == 3)
+        {
+            GameObject secondMonster = Place(monsterPrefab, new Vector3(15f, 0.05f, -12f));
+            ConfigureMonster(secondMonster, wps, config.patrolSpeed * 0.7f, config.chaseSpeed * 0.7f, config.monsterDamage);
+        }
 
-        // exit door + escape zone
-        Place(doorPrefab, new Vector3(12f, 0f, 0f));
-        var ez = new GameObject("EscapeZone"); ez.transform.position = new Vector3(15f, 1.5f, 0f);
-        var bc = ez.AddComponent<BoxCollider>(); bc.isTrigger = true; bc.size = new Vector3(3f, 3f, 6f);
-        ez.AddComponent<EscapeZone>();
+        Place(doorPrefab, new Vector3(halfX, 0f, 0f));
+        var escapeZone = new GameObject("EscapeZone");
+        escapeZone.transform.position = new Vector3(halfX + 3f, 1.5f, 0f);
+        var zoneCollider = escapeZone.AddComponent<BoxCollider>();
+        zoneCollider.isTrigger = true; zoneCollider.size = new Vector3(3f, 3f, 6f);
+        escapeZone.AddComponent<EscapeZone>();
 
-        // ambient music
         var music = new GameObject("AmbientMusic");
-        var ms = music.AddComponent<AudioSource>(); ms.clip = ambientClip; ms.loop = true; ms.playOnAwake = true; ms.volume = 0.5f;
+        var musicSource = music.AddComponent<AudioSource>();
+        musicSource.clip = ambientClip; musicSource.loop = true; musicSource.playOnAwake = true; musicSource.volume = 0.5f;
 
-        // game manager
-        new GameObject("GameManager").AddComponent<GameManager>();
-
+        var gameManager = new GameObject("GameManager").AddComponent<GameManager>();
+        gameManager.levelConfig = config;
+        gameManager.totalKeys = config.totalKeys;
+        gameManager.timeLimit = config.timeLimit;
         BuildGameplayUI();
+        EditorSceneManager.SaveScene(scene, "Assets/Scenes/" + sceneName + ".unity");
+    }
 
-        EditorSceneManager.SaveScene(scene, "Assets/Scenes/Gameplay.unity");
+    static void ConfigureMonster(GameObject monster, Transform waypoints, float patrolSpeed, float chaseSpeed, float damage)
+    {
+        var ai = monster.GetComponent<MonsterAI>();
+        ai.waypointRoot = waypoints;
+        ai.patrolSpeed = patrolSpeed;
+        ai.chaseSpeed = chaseSpeed;
+        ai.damagePerHit = damage;
     }
 
     static void PlaceChild(GameObject prefab, Transform parent, string name, Vector3 pos)
@@ -521,14 +670,16 @@ public static class HauntedHouseBuilder
         var title = MakeText(main.transform, "Title", "HAUNTED HOUSE\nTHE LAST ESCAPE", 80, TextAnchor.MiddleCenter, C, new Vector2(0, 230), new Vector2(1600, 260));
         title.color = new Color(0.75f, 0.05f, 0.05f);
         MakeText(main.transform, "Subtitle", "A 3D First-Person Horror Escape", 32, TextAnchor.MiddleCenter, C, new Vector2(0, 80), new Vector2(1000, 50));
-        var play = MakeButton(main.transform, "PlayButton", "PLAY", C, new Vector2(0, -20), new Vector2(380, 70));
-        var instr = MakeButton(main.transform, "InstructionsButton", "INSTRUCTIONS", C, new Vector2(0, -120), new Vector2(380, 70));
-        var quit = MakeButton(main.transform, "ExitButton", "EXIT", C, new Vector2(0, -220), new Vector2(380, 70));
+        var play = MakeButton(main.transform, "PlayButton", "NEW GAME - LEVEL 1", C, new Vector2(0, -10), new Vector2(420, 65));
+        var resume = MakeButton(main.transform, "ContinueButton", "CONTINUE", C, new Vector2(0, -90), new Vector2(420, 65));
+        mc.progressText = MakeText(main.transform, "ProgressText", "Highest unlocked: LEVEL 1", 24, TextAnchor.MiddleCenter, C, new Vector2(0, -140), new Vector2(700, 40));
+        var instr = MakeButton(main.transform, "InstructionsButton", "INSTRUCTIONS", C, new Vector2(0, -205), new Vector2(420, 65));
+        var quit = MakeButton(main.transform, "ExitButton", "EXIT", C, new Vector2(0, -285), new Vector2(420, 65));
 
         var ip = MakeImage(canvas.transform, "InstructionsPanel", new Color(0.03f, 0.02f, 0.02f, 1f), C, Vector2.zero, Vector2.zero);
         Stretch(ip.rectTransform);
         MakeText(ip.transform, "InstructionsText",
-            "OBJECTIVE\nFind 3 keys hidden in the house, unlock the exit door and escape\nbefore the monster catches you or time runs out.\n\n" +
+            "OBJECTIVE\nFind every key in each location, unlock the exit door and escape\nbefore the monster catches you or time runs out.\nComplete all three levels to escape for good.\n\n" +
             "CONTROLS\nW A S D  -  Move          Shift  -  Run\nMouse  -  Look around          E  -  Open exit door\nF  -  Flashlight on/off          Esc  -  Pause\n\n" +
             "TIP: Collect batteries to keep your flashlight alive!",
             34, TextAnchor.MiddleCenter, C, new Vector2(0, 60), new Vector2(1500, 650));
@@ -536,11 +687,31 @@ public static class HauntedHouseBuilder
 
         mc.mainPanel = main; mc.instructionsPanel = ip.gameObject;
         UnityEventTools.AddPersistentListener(play.onClick, new UnityAction(mc.Play));
+        UnityEventTools.AddPersistentListener(resume.onClick, new UnityAction(mc.Continue));
         UnityEventTools.AddPersistentListener(instr.onClick, new UnityAction(mc.ShowInstructions));
         UnityEventTools.AddPersistentListener(quit.onClick, new UnityAction(mc.QuitGame));
         UnityEventTools.AddPersistentListener(back.onClick, new UnityAction(mc.HideInstructions));
 
         EditorSceneManager.SaveScene(scene, "Assets/Scenes/MainMenu.unity");
+    }
+
+    static void BuildLevelComplete()
+    {
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        MakeMenuCamera();
+        var canvas = MakeCanvas("LevelCompleteCanvas");
+        MakeEventSystem();
+        var background = MakeImage(canvas.transform, "Background", new Color(0.03f, 0.02f, 0.02f), C, Vector2.zero, Vector2.zero);
+        Stretch(background.rectTransform);
+        var controller = new GameObject("MenuController").AddComponent<MenuController>();
+        controller.resultText = MakeText(canvas.transform, "ResultText", "LEVEL COMPLETE", 100, TextAnchor.MiddleCenter, C, new Vector2(0, 230), new Vector2(1600, 150));
+        controller.scoreText = MakeText(canvas.transform, "ScoreText", "SCORE: 0", 54, TextAnchor.MiddleCenter, C, new Vector2(0, 100), new Vector2(1200, 80));
+        controller.detailText = MakeText(canvas.transform, "DetailText", "", 32, TextAnchor.MiddleCenter, C, new Vector2(0, -10), new Vector2(1400, 130));
+        controller.nextLevelButton = MakeButton(canvas.transform, "NextLevelButton", "NEXT LEVEL", C, new Vector2(0, -150), new Vector2(380, 70));
+        var menu = MakeButton(canvas.transform, "MainMenuButton", "MAIN MENU", C, new Vector2(0, -245), new Vector2(380, 70));
+        UnityEventTools.AddPersistentListener(controller.nextLevelButton.onClick, new UnityAction(controller.NextLevel));
+        UnityEventTools.AddPersistentListener(menu.onClick, new UnityAction(controller.LoadMainMenu));
+        EditorSceneManager.SaveScene(scene, "Assets/Scenes/LevelComplete.unity");
     }
 
     static void BuildGameOver()

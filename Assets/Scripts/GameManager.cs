@@ -8,8 +8,12 @@ public static class GameResult
     public static bool won;
     public static int score;
     public static int keys;
+    public static int totalKeys;
+    public static int levelNumber;
     public static float timeLeft;
     public static string reason = "";
+    public static string levelName = "";
+    public static string levelScene = "";
 }
 
 /// <summary>Controls health, keys, timer and win/lose states.</summary>
@@ -21,6 +25,7 @@ public class GameManager : MonoBehaviour
     public int totalKeys = 3;
     public float maxHealth = 100f;
     public float timeLimit = 300f;
+    public LevelConfig levelConfig = new LevelConfig();
 
     public float Health { get; private set; }
     public int KeysCollected { get; private set; }
@@ -36,6 +41,12 @@ public class GameManager : MonoBehaviour
 
     void Start()
     {
+        if (levelConfig != null)
+        {
+            totalKeys = levelConfig.totalKeys;
+            timeLimit = levelConfig.timeLimit;
+        }
+
         Health = maxHealth;
         TimeLeft = timeLimit;
         KeysCollected = 0;
@@ -88,10 +99,16 @@ public class GameManager : MonoBehaviour
         if (IsGameOver) return;
         IsGameOver = true;
         GameResult.won = true;
-        GameResult.reason = "You made it out alive!";
         SaveResult();
         UIManager.Instance.ShowMessage("YOU ESCAPED!", 5f);
-        StartCoroutine(LoadGameOver(1.5f));
+        int unlockedLevel = Mathf.Clamp(GameResult.levelNumber + 1, 1, 3);
+        int highestUnlocked = PlayerPrefs.GetInt(LevelConfig.HighestUnlockedLevelKey, 1);
+        if (unlockedLevel > highestUnlocked)
+        {
+            PlayerPrefs.SetInt(LevelConfig.HighestUnlockedLevelKey, unlockedLevel);
+            PlayerPrefs.Save();
+        }
+        StartCoroutine(LoadResultScene("LevelComplete", 1.5f));
     }
 
     void Lose(string reason)
@@ -102,21 +119,28 @@ public class GameManager : MonoBehaviour
         GameResult.reason = reason;
         SaveResult();
         UIManager.Instance.ShowMessage(reason, 5f);
-        StartCoroutine(LoadGameOver(1.5f));
+        StartCoroutine(LoadResultScene("GameOver", 1.5f));
     }
 
     void SaveResult()
     {
         GameResult.keys = KeysCollected;
+        GameResult.totalKeys = totalKeys;
+        GameResult.levelNumber = levelConfig != null ? levelConfig.levelNumber : 1;
+        GameResult.levelName = levelConfig != null ? levelConfig.levelName : "The House";
+        GameResult.levelScene = SceneManager.GetActiveScene().name == "Gameplay"
+            ? "Gameplay"
+            : "Level" + GameResult.levelNumber;
         GameResult.timeLeft = TimeLeft;
+        GameResult.reason = GameResult.won ? "You made it out alive!" : GameResult.reason;
         int score = KeysCollected * 100;
         if (GameResult.won) score += Mathf.RoundToInt(TimeLeft) * 2 + Mathf.RoundToInt(Health) * 3;
         GameResult.score = score;
     }
 
-    IEnumerator LoadGameOver(float delay)
+    IEnumerator LoadResultScene(string sceneName, float delay)
     {
         yield return new WaitForSecondsRealtime(delay);
-        SceneManager.LoadScene("GameOver");
+        SceneManager.LoadScene(sceneName);
     }
 }
